@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Papá Charly - Sistema de gestión</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌴</text></svg>">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--azul:#1589e3;--azul-osc:#0b5aa0;--celeste:#d9eaf7;--amarillo:#ffd60a;--texto:#1d2b3a;--borde:#9cc4e4;--bg:#eef6fc;--card:#fff;--rojo:#c0392b;--verde:#1f8a4c}
+@media (prefers-color-scheme:dark){:root{--celeste:#1b3550;--texto:#e8f1f9;--borde:#35597d;--bg:#0f2133;--card:#162d44}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--texto);padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+header{background:var(--azul);color:#fff;padding:12px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{margin:0;font-size:1.3rem;font-weight:800}
+header .marca{font-weight:900;font-size:1.5rem;color:var(--amarillo);text-shadow:1px 1px 0 #000;font-family:Georgia,serif}
+header button.ghost{margin-left:auto}
+main{max-width:1100px;margin:0 auto;padding:18px}
+h2{margin:0 0 12px}
+.menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+.grupo{background:var(--card);border:1px solid var(--borde);border-radius:10px;padding:14px}
+.grupo h3{margin:0 0 10px;color:var(--azul-osc)}
+.grupo button{display:block;width:100%;margin-bottom:8px;text-align:left}
+.grupo .pronto{opacity:.55;cursor:not-allowed}
+button{font:inherit;font-weight:600;background:var(--azul);color:#fff;border:0;border-radius:6px;padding:9px 14px;cursor:pointer}
+button:hover{background:var(--azul-osc)}
+button.sec{background:var(--celeste);color:var(--texto);border:1px solid var(--borde)}
+button.peligro{background:var(--rojo)}
+button.ghost{background:transparent;border:1px solid #fff}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--amarillo);outline-offset:1px}
+.barra{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 18px;background:var(--card);border:1px solid var(--borde);border-radius:10px;padding:16px;margin-bottom:16px}
+label{display:flex;flex-direction:column;font-size:.85rem;font-weight:600;gap:3px}
+input,select,textarea{font:inherit;padding:7px 8px;border:1px solid var(--borde);border-radius:5px;background:var(--bg);color:var(--texto);width:100%}
+.full{grid-column:1/-1}
+.tabla{overflow-x:auto;background:var(--card);border:1px solid var(--borde);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--borde);white-space:nowrap}
+th{background:var(--azul);color:#fff;position:sticky;top:0}
+tr.click{cursor:pointer}tr.click:hover{background:var(--celeste)}
+td.ocupado{background:var(--amarillo);color:#222;font-weight:700}
+td.fuera{background:var(--celeste);opacity:.6}
+.msg{padding:9px 12px;border-radius:6px;margin-bottom:12px;background:var(--celeste)}
+.msg.error{background:#f8d7da;color:#721c24}
+.login{max-width:340px;margin:60px auto;background:var(--card);border:1px solid var(--borde);border-radius:10px;padding:20px}
+.login label{margin-bottom:10px}
+.vacio{padding:18px;text-align:center;opacity:.75}
+</style>
+</head>
+<body>
+<header>
+  <span class="marca">Complejo Papá Charly</span>
+  <h1>Sistema de gestión</h1>
+  <button class="ghost" id="btnSalir" hidden>Cerrar sesión</button>
+</header>
+<main id="app"></main>
+
+<script>
+// ====== CONFIGURACIÓN: pegá acá los datos de tu proyecto Supabase (Project Settings > API) ======
+const SUPABASE_URL = "https://oifspugqdvvjpivakilg.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_BXUe3Xk-OnhmaGpSNDbwlg_av8l6VkG";
+// =================================================================================================
+
+const AUTORIZADOS = ["sandrigotiago@gmail.com","torosandrigo@gmail.com","geraldinasandrigo@gmail.com","pablo.senestrari@icloud.com","gaylara32@yahoo.com.ar"];
+const esAutorizado = u => !!u && AUTORIZADOS.includes((u.email || "").toLowerCase());
+
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const app = document.getElementById("app");
+const $ = (s, r = document) => r.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const money = n => "$ " + Number(n || 0).toLocaleString("es-AR", {minimumFractionDigits: 2});
+const hoy = () => new Date().toISOString().slice(0, 10);
+const addDias = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+
+function aviso(texto, error) {
+  const el = $("#aviso"); if (!el) return;
+  el.className = "msg" + (error ? " error" : ""); el.textContent = texto; el.hidden = false;
+  if (!error) setTimeout(() => el.hidden = true, 3500);
+}
+const volver = `<button class="sec" onclick="irMenu()">Menú principal</button>`;
+const cab = t => `<div class="barra">${volver}<h2 style="margin:0">${t}</h2></div><div id="aviso" class="msg" hidden></div>`;
+
+/* ---------- Sesión ---------- */
+async function iniciar() {
+  const { data } = await db.auth.getSession();
+  if (data.session && esAutorizado(data.session.user)) return irMenu();
+  if (data.session) await db.auth.signOut();
+  vistaLogin();
+}
+function vistaLogin() {
+  $("#btnSalir").hidden = true;
+  app.innerHTML = `<form class="login" id="fLogin"><h2>Ingresar</h2><div id="aviso" class="msg" hidden></div>
+  <label>Email<input type="email" name="email" required autocomplete="username"></label>
+  <label>Contraseña<input type="password" name="pass" required autocomplete="current-password"></label>
+  <button type="submit">Ingresar</button></form>`;
+  $("#fLogin").onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    const { data, error } = await db.auth.signInWithPassword({ email: f.get("email").trim(), password: f.get("pass") });
+    if (error) return aviso("Email o contraseña incorrectos.", true);
+    if (!esAutorizado(data.user)) { await db.auth.signOut(); return aviso("Este email no tiene acceso al sistema.", true); }
+    irMenu();
+  };
+}
+$("#btnSalir").onclick = async () => { await db.auth.signOut(); vistaLogin(); };
+
+/* ---------- Menú ---------- */
+function irMenu() {
+  $("#btnSalir").hidden = false;
+  app.innerHTML = `<div class="menu">
+  <section class="grupo"><h3>Complejo</h3>
+    <button onclick="vistaReservas()">Reservas complejo</button>
+    <button onclick="vistaCalendario()">Calendario reservas</button>
+    <button onclick="vistaDeptos()">Departamentos</button>
+    <button onclick="vistaClientes()">Clientes</button></section>
+  <section class="grupo"><h3>Administración</h3>
+    <button class="pronto sec" disabled>Expensas (próximamente)</button>
+    <button class="pronto sec" disabled>Liquidación mensual (próximamente)</button>
+    <button onclick="vistaCaja()">Caja</button>
+    <button onclick="vistaCaja(true)">Resumen caja</button></section>
+  <section class="grupo"><h3>Náutica</h3>
+    <button class="pronto sec" disabled>Embarcaciones (próximamente)</button>
+    <button class="pronto sec" disabled>Abonos (próximamente)</button></section></div>`;
+}
+
+/* ---------- Clientes ---------- */
+const CAMPOS_CLIENTE = [["codigo_cliente","Código cliente"],["apellido","Apellido"],["nombre","Nombre"],["tipo_documento","Tipo de documento"],["documento","Documento"],["cuit","CUIT"],["fecha_nacimiento","Fecha de nacimiento","date"],["direccion","Dirección"],["localidad","Localidad"],["provincia","Provincia"],["codigo_postal","Código postal"],["telefono","Teléfono"],["whatsapp","WhatsApp"],["email","Email","email"],["fecha_alta","Fecha de alta","date"]];
+async function vistaClientes() {
+  app.innerHTML = cab("Clientes") + `
+  <div class="barra"><input id="buscar" placeholder="Buscar por apellido, nombre o documento" style="max-width:340px"><button id="bNuevo">Nuevo cliente</button></div>
+  <div id="formCli"></div><div class="tabla" id="listaCli"></div>`;
+  let lista = [];
+  const pintar = () => {
+    const q = $("#buscar").value.toLowerCase();
+    const f = lista.filter(c => [c.apellido, c.nombre, c.documento].join(" ").toLowerCase().includes(q));
+    $("#listaCli").innerHTML = f.length ? `<table><tr><th>Apellido</th><th>Nombre</th><th>Documento</th><th>WhatsApp</th><th>Estado</th></tr>${f.map(c => `<tr class="click" data-id="${c.id}"><td>${esc(c.apellido)}</td><td>${esc(c.nombre)}</td><td>${esc(c.documento)}</td><td>${esc(c.whatsapp)}</td><td>${c.estado ? "Activo" : "Inactivo"}</td></tr>`).join("")}</table>` : `<div class="vacio">No hay clientes. Cargá el primero con “Nuevo cliente”.</div>`;
+    document.querySelectorAll("#listaCli tr.click").forEach(tr => tr.onclick = () => formCli(lista.find(c => c.id == tr.dataset.id)));
+  };
+  const cargar = async () => { const { data, error } = await db.from("clientes").select("*").order("apellido"); if (error) return aviso(error.message, true); lista = data; pintar(); };
+  function formCli(c = { estado: true, fecha_alta: hoy(), tipo_documento: "dni" }) {
+    $("#formCli").innerHTML = `<form class="grid" id="fc">${CAMPOS_CLIENTE.map(([k, l, t]) => `<label>${l}<input name="${k}" type="${t || "text"}" value="${esc(c[k])}" ${k === "apellido" ? "required" : ""}></label>`).join("")}
+    <label>Estado<select name="estado"><option value="true" ${c.estado ? "selected" : ""}>Activo</option><option value="false" ${!c.estado ? "selected" : ""}>Inactivo</option></select></label>
+    <label class="full">Observaciones<textarea name="observaciones" rows="3">${esc(c.observaciones)}</textarea></label>
+    <div class="full barra"><button type="submit">Guardar</button>${c.id ? `<button type="button" class="peligro" id="bDel">Eliminar</button>` : ""}<button type="button" class="sec" id="bCan">Cancelar</button></div></form>`;
+    $("#bCan").onclick = () => $("#formCli").innerHTML = "";
+    if (c.id) $("#bDel").onclick = async () => { if (!confirm("¿Eliminar este cliente?")) return; const { error } = await db.from("clientes").delete().eq("id", c.id); error ? aviso("No se pudo eliminar: tiene reservas asociadas.", true) : (aviso("Cliente eliminado."), $("#formCli").innerHTML = "", cargar()); };
+    $("#fc").onsubmit = async e => {
+      e.preventDefault(); const o = Object.fromEntries(new FormData(e.target));
+      o.estado = o.estado === "true"; for (const k in o) if (o[k] === "") o[k] = null;
+      const r = c.id ? await db.from("clientes").update(o).eq("id", c.id) : await db.from("clientes").insert(o);
+      r.error ? aviso(r.error.message, true) : (aviso("Cliente guardado."), $("#formCli").innerHTML = "", cargar());
+    };
+  }
+  $("#bNuevo").onclick = () => formCli(); $("#buscar").oninput = pintar; cargar();
+}
+
+/* ---------- Departamentos ---------- */
+async function vistaDeptos() {
+  app.innerHTML = cab("Departamentos") + `<div class="tabla" id="tD"></div>`;
+  const { data, error } = await db.from("departamentos").select("*").order("numero");
+  if (error) return aviso(error.message, true);
+  $("#tD").innerHTML = `<table><tr><th>N°</th><th>Torre</th><th>Planta</th><th>Capacidad</th><th>Camas</th><th>Estado</th><th>Observaciones</th><th></th></tr>${data.map(d => `<tr data-id="${d.id}"><td>${d.numero}</td><td>${esc(d.torre)}</td><td>${esc(d.planta)}</td><td>${d.capacidad}</td><td>${esc(d.camas)}</td>
+  <td><select><option ${d.estado === "Disponible" ? "selected" : ""}>Disponible</option><option ${d.estado === "Fuera de Servicio" ? "selected" : ""}>Fuera de Servicio</option></select></td>
+  <td><input value="${esc(d.observaciones)}"></td><td><button>Guardar</button></td></tr>`).join("")}</table>`;
+  document.querySelectorAll("#tD tr[data-id] button").forEach(b => b.onclick = async () => {
+    const tr = b.closest("tr");
+    const { error } = await db.from("departamentos").update({ estado: $("select", tr).value, observaciones: $("input", tr).value || null }).eq("id", tr.dataset.id);
+    error ? aviso(error.message, true) : aviso("Departamento " + tr.children[0].textContent + " actualizado.");
+  });
+}
+
+/* ---------- Reservas ---------- */
+async function vistaReservas() {
+  app.innerHTML = cab("Reservas del complejo") + `<div class="barra"><button id="bNueva">Nueva reserva</button></div><div id="formRes"></div><div class="tabla" id="listaRes"></div>`;
+  const [cl, dp] = await Promise.all([db.from("clientes").select("id,apellido,nombre").eq("estado", true).order("apellido"), db.from("departamentos").select("id,numero,estado").order("numero")]);
+  if (cl.error || dp.error) return aviso((cl.error || dp.error).message, true);
+  let lista = [];
+  const cargar = async () => {
+    const { data, error } = await db.from("reservas").select("*, clientes(apellido,nombre), departamentos(numero)").order("fecha_entrada", { ascending: false });
+    if (error) return aviso(error.message, true); lista = data;
+    $("#listaRes").innerHTML = lista.length ? `<table><tr><th>Cliente</th><th>Dpto</th><th>Entrada</th><th>Salida</th><th>Estado</th><th>Pago</th><th>Saldo</th></tr>${lista.map(r => `<tr class="click" data-id="${r.id}"><td>${esc(r.clientes?.apellido)} ${esc(r.clientes?.nombre)}</td><td>${r.departamentos?.numero ?? ""}</td><td>${r.fecha_entrada}</td><td>${r.fecha_salida}</td><td>${esc(r.estado_reserva)}</td><td>${esc(r.estado_pago)}</td><td>${money(r.saldo_pendiente)}</td></tr>`).join("")}</table>` : `<div class="vacio">Todavía no hay reservas. Cargá la primera con “Nueva reserva”.</div>`;
+    document.querySelectorAll("#listaRes tr.click").forEach(tr => tr.onclick = () => form(lista.find(r => r.id == tr.dataset.id)));
+  };
+  const opts = (arr, sel) => arr.map(([v, t]) => `<option value="${v}" ${v == sel ? "selected" : ""}>${esc(t)}</option>`).join("");
+  const lis = a => a.map(x => [x, x]);
+  function form(r = { estado_reserva: "Confirmada", moneda: "Pesos", estado_pago: "Pendiente", cantidad_ocupantes: 1, cantidad_cunas: 0, colchones_extra: 0, valor_total: 0, monto_reserva: 0, fecha_entrada: hoy(), fecha_salida: addDias(hoy(), 1) }) {
+    $("#formRes").innerHTML = `<form class="grid" id="fr">
+    <label>Cliente<select name="cliente_id" required><option value="">Elegir…</option>${opts(cl.data.map(c => [c.id, c.apellido + " " + (c.nombre || "")]), r.cliente_id)}</select></label>
+    <label>Departamento<select name="departamento_id" required><option value="">Elegir…</option>${dp.data.map(d => { const fuera = d.estado !== "Disponible" && d.id !== r.departamento_id; return `<option value="${d.id}" ${d.id == r.departamento_id ? "selected" : ""} ${fuera ? "disabled" : ""}>Dpto ${d.numero}${d.estado !== "Disponible" ? " (fuera de servicio)" : ""}</option>`; }).join("")}</select></label>
+    <label>Fecha de entrada<input type="date" name="fecha_entrada" value="${r.fecha_entrada}" required></label>
+    <label>Fecha de salida<input type="date" name="fecha_salida" value="${r.fecha_salida}" required></label>
+    <label>Cantidad de ocupantes<input type="number" min="1" name="cantidad_ocupantes" value="${r.cantidad_ocupantes}"></label>
+    <label>Cantidad de cunas<input type="number" min="0" name="cantidad_cunas" value="${r.cantidad_cunas}"></label>
+    <label>Colchones extra<input type="number" min="0" name="colchones_extra" value="${r.colchones_extra}"></label>
+    <label>Estado de reserva<select name="estado_reserva">${opts(lis(["Confirmada", "Pendiente", "Cancelada", "Finalizada"]), r.estado_reserva)}</select></label>
+    <label>Valor total estadía<input type="number" step="0.01" name="valor_total" value="${r.valor_total}"></label>
+    <label>Monto reserva (seña)<input type="number" step="0.01" name="monto_reserva" value="${r.monto_reserva}"></label>
+    <label>Moneda<select name="moneda">${opts(lis(["Pesos", "Dólares"]), r.moneda)}</select></label>
+    <label>Medio de pago<select name="medio_pago"><option value=""></option>${opts(lis(["Efectivo", "Transferencia", "Mercado Pago", "Tarjeta"]), r.medio_pago)}</select></label>
+    <label>Estado de pago<select name="estado_pago">${opts(lis(["Pendiente", "Pago Parcial", "Pagado"]), r.estado_pago)}</select></label>
+    <label>Saldo pendiente<input id="saldo" readonly></label>
+    ${r.id ? `<div class="full barra"><button type="button" class="sec" id="bCobrar">Cobrar saldo</button><button type="button" class="sec" id="bIngreso">Registrar ingreso a caja</button></div>` : ""}
+    <label class="full">Observaciones<textarea name="observaciones" rows="3">${esc(r.observaciones)}</textarea></label>
+    <div class="full barra"><button type="submit">Guardar</button>${r.id ? `<button type="button" class="peligro" id="bDel">Eliminar</button>` : ""}<button type="button" class="sec" id="bCan">Cancelar</button></div></form>`;
+    const f = $("#fr"), calc = () => $("#saldo").value = money(f.valor_total.value - f.monto_reserva.value);
+    f.valor_total.oninput = f.monto_reserva.oninput = calc; calc();
+    const rpc = async (fn, args, ok) => { const { error } = await db.rpc(fn, args); error ? aviso(error.message, true) : (aviso(ok), $("#formRes").innerHTML = "", cargar()); };
+    if (r.id) {
+      $("#bCobrar").onclick = () => {
+        const saldo = Number(r.valor_total) - Number(r.monto_reserva);
+        if (saldo <= 0) return aviso("La reserva no tiene saldo pendiente.", true);
+        const t = prompt("Cobrar saldo\nSaldo pendiente: " + money(saldo) + "\n\nIngresá el importe cobrado:");
+        if (t === null) return;
+        const imp = Number(t.replace(",", "."));
+        if (!(imp > 0)) return aviso("Importe inválido.", true);
+        rpc("cobrar_reserva", { p_reserva: r.id, p_importe: imp, p_medio: f.medio_pago.value || null }, "Cobro registrado en caja.");
+      };
+      $("#bIngreso").onclick = () => rpc("registrar_ingreso_reserva", { p_reserva: r.id }, "Ingreso registrado en caja.");
+    }
+    $("#bCan").onclick = () => $("#formRes").innerHTML = "";
+    if (r.id) $("#bDel").onclick = async () => { if (!confirm("¿Eliminar esta reserva?")) return; const { error } = await db.from("reservas").delete().eq("id", r.id); error ? aviso(error.message, true) : (aviso("Reserva eliminada."), $("#formRes").innerHTML = "", cargar()); };
+    f.onsubmit = async e => {
+      e.preventDefault(); const o = Object.fromEntries(new FormData(f));
+      if (o.fecha_salida <= o.fecha_entrada) return aviso("La salida debe ser posterior a la entrada.", true);
+      // evitar superposición en el mismo departamento
+      let q = db.from("reservas").select("id").eq("departamento_id", o.departamento_id).neq("estado_reserva", "Cancelada").lt("fecha_entrada", o.fecha_salida).gt("fecha_salida", o.fecha_entrada);
+      if (r.id) q = q.neq("id", r.id);
+      const { data: choque } = await q;
+      if (choque?.length) return aviso("Ese departamento ya tiene una reserva en esas fechas.", true);
+      ["cliente_id", "departamento_id"].forEach(k => o[k] = Number(o[k])); if (!o.medio_pago) o.medio_pago = null;
+      const res = r.id ? await db.from("reservas").update(o).eq("id", r.id) : await db.from("reservas").insert(o);
+      res.error ? aviso(res.error.message, true) : (aviso("Reserva guardada."), $("#formRes").innerHTML = "", cargar());
+    };
+  }
+  $("#bNueva").onclick = () => form(); cargar();
+}
+
+/* ---------- Calendario ---------- */
+async function vistaCalendario(desde = hoy()) {
+  const dias = Array.from({ length: 7 }, (_, i) => addDias(desde, i));
+  app.innerHTML = cab("Calendario de reservas") + `<div class="barra"><button class="sec" id="ant">◀ Semana anterior</button><label style="flex-direction:row;align-items:center;gap:8px">Semana desde<input type="date" id="sd" value="${desde}" style="width:auto"></label><button class="sec" id="sig">Semana siguiente ▶</button></div><div class="tabla" id="cal"></div>`;
+  $("#ant").onclick = () => vistaCalendario(addDias(desde, -7)); $("#sig").onclick = () => vistaCalendario(addDias(desde, 7));
+  $("#sd").onchange = e => e.target.value && vistaCalendario(e.target.value);
+  const [dp, rs] = await Promise.all([db.from("departamentos").select("id,numero,estado").order("numero"),
+    db.from("reservas").select("departamento_id,fecha_entrada,fecha_salida,clientes(apellido)").neq("estado_reserva", "Cancelada").lt("fecha_entrada", addDias(desde, 7)).gt("fecha_salida", desde)]);
+  if (dp.error || rs.error) return aviso((dp.error || rs.error).message, true);
+  const celda = (d, dia) => { const r = rs.data.find(x => x.departamento_id === d.id && x.fecha_entrada <= dia && dia < x.fecha_salida);
+    return r ? `<td class="ocupado">${esc(r.clientes?.apellido || "Reservado")}</td>` : d.estado !== "Disponible" ? `<td class="fuera" title="Fuera de servicio">–</td>` : `<td></td>`; };
+  $("#cal").innerHTML = `<table><tr><th>Dpto</th>${dias.map(d => `<th>${d.slice(8)}/${d.slice(5, 7)}</th>`).join("")}</tr>${dp.data.map(d => `<tr><th style="position:static">Dpto ${d.numero}</th>${dias.map(x => celda(d, x)).join("")}</tr>`).join("")}</table>`;
+}
+/* ---------- Caja y Resumen ---------- */
+const fmt = (n, m) => (m === "Dólares" ? "U$S " : "$ ") + Number(n || 0).toLocaleString("es-AR", { minimumFractionDigits: 2 });
+async function vistaCaja(soloResumen) {
+  const mov = !soloResumen;
+  app.innerHTML = cab(mov ? "Caja - Movimientos" : "Resumen de caja") + `<div class="barra"><label style="flex-direction:row;align-items:center;gap:6px">Desde<input type="date" id="fd" value="${hoy().slice(0, 8)}01" style="width:auto"></label><label style="flex-direction:row;align-items:center;gap:6px">Hasta<input type="date" id="fh" value="${hoy()}" style="width:auto"></label><button id="bBus">Buscar</button>${mov ? `<button class="sec" id="bNuevo">Nuevo movimiento</button>` : ""}</div><div id="res"></div><div id="formCaja"></div><div class="tabla" id="lista"></div>`;
+  const cl = await db.from("clientes").select("id,apellido,nombre").order("apellido");
+  let lista = [];
+  const cargar = async () => {
+    const { data, error } = await db.from("caja").select("*, clientes(apellido,nombre)").gte("fecha_movimiento", $("#fd").value).lte("fecha_movimiento", $("#fh").value).order("fecha_movimiento", { ascending: false }).order("id", { ascending: false });
+    if (error) return aviso(error.message, true); lista = data;
+    const tot = {}, conc = {};
+    data.forEach(m => { const t = tot[m.moneda] ||= { i: 0, e: 0 }; const x = Number(m.importe); m.tipo_movimiento === "INGRESO" ? t.i += x : t.e += x;
+      const k = [m.concepto, m.tipo_movimiento, m.moneda].join("|"); conc[k] = (conc[k] || 0) + x; });
+    $("#res").innerHTML = `<div class="tabla" style="margin-bottom:14px"><table><tr><th>Moneda</th><th>Ingresos</th><th>Egresos</th><th>Saldo</th></tr>${["Pesos", "Dólares"].map(m => { const t = tot[m] || { i: 0, e: 0 }; return `<tr><td>${m}</td><td>${fmt(t.i, m)}</td><td>${fmt(t.e, m)}</td><td><b>${fmt(t.i - t.e, m)}</b></td></tr>`; }).join("")}</table></div>`
+      + (!mov ? `<h3>Totales por concepto</h3><div class="tabla"><table><tr><th>Concepto</th><th>Movimiento</th><th>Moneda</th><th>Total</th></tr>${Object.keys(conc).sort().map(k => { const [c, t, m] = k.split("|"); return `<tr><td>${esc(c)}</td><td>${t}</td><td>${m}</td><td>${fmt(conc[k], m)}</td></tr>`; }).join("") || `<tr><td colspan="4" class="vacio">Sin movimientos en ese período.</td></tr>`}</table></div>` : "");
+    if (mov) {
+      $("#lista").innerHTML = data.length ? `<table><tr><th>Fecha</th><th>Movimiento</th><th>Concepto</th><th>Cliente</th><th>Importe</th><th>Moneda</th><th>Medio de pago</th></tr>${data.map(m => `<tr class="click" data-id="${m.id}"><td>${m.fecha_movimiento}</td><td>${m.tipo_movimiento}</td><td>${esc(m.concepto)}</td><td>${esc(m.clientes?.apellido)} ${esc(m.clientes?.nombre)}</td><td>${fmt(m.importe, m.moneda)}</td><td>${m.moneda}</td><td>${esc(m.medio_pago)}</td></tr>`).join("")}</table>` : `<div class="vacio">No hay movimientos en ese período.</div>`;
+      document.querySelectorAll("#lista tr.click").forEach(tr => tr.onclick = () => form(lista.find(m => m.id == tr.dataset.id)));
+    }
+  };
+  const opt = (arr, sel) => arr.map(([v, t]) => `<option value="${v}" ${v == sel ? "selected" : ""}>${esc(t)}</option>`).join("");
+  function form(m = { fecha_movimiento: hoy(), tipo_movimiento: "INGRESO", moneda: "Pesos", importe: 0 }) {
+    $("#formCaja").innerHTML = `<form class="grid" id="fm">
+    <label>Fecha<input type="date" name="fecha_movimiento" value="${m.fecha_movimiento}" required></label>
+    <label>Tipo de movimiento<select name="tipo_movimiento">${opt([["INGRESO", "INGRESO"], ["EGRESO", "EGRESO"]], m.tipo_movimiento)}</select></label>
+    <label>Concepto<input name="concepto" list="conceptos" value="${esc(m.concepto)}" required><datalist id="conceptos"><option>Reserva</option><option>Abono</option><option>Expensa</option><option>Otros</option></datalist></label>
+    <label>Cliente<select name="cliente_id"><option value=""></option>${opt((cl.data || []).map(c => [c.id, c.apellido + " " + (c.nombre || "")]), m.cliente_id)}</select></label>
+    <label>Importe<input type="number" step="0.01" min="0" name="importe" value="${m.importe}" required></label>
+    <label>Moneda<select name="moneda">${opt([["Pesos", "Pesos"], ["Dólares", "Dólares"]], m.moneda)}</select></label>
+    <label>Medio de pago<select name="medio_pago"><option value=""></option>${opt(["Efectivo", "Transferencia", "Mercado Pago", "Tarjeta"].map(x => [x, x]), m.medio_pago)}</select></label>
+    <label class="full">Observaciones<textarea name="observaciones" rows="2">${esc(m.observaciones)}</textarea></label>
+    <div class="full barra"><button type="submit">Guardar</button>${m.id ? `<button type="button" class="peligro" id="bDel">Eliminar</button>` : ""}<button type="button" class="sec" id="bCan">Cancelar</button></div></form>`;
+    $("#bCan").onclick = () => $("#formCaja").innerHTML = "";
+    if (m.id) $("#bDel").onclick = async () => { if (!confirm("¿Eliminar este movimiento?")) return; const { error } = await db.from("caja").delete().eq("id", m.id); error ? aviso(error.message, true) : (aviso("Movimiento eliminado."), $("#formCaja").innerHTML = "", cargar()); };
+    $("#fm").onsubmit = async e => {
+      e.preventDefault(); const o = Object.fromEntries(new FormData(e.target));
+      o.cliente_id = o.cliente_id ? Number(o.cliente_id) : null; if (!o.medio_pago) o.medio_pago = null; if (!o.observaciones) o.observaciones = null;
+      const r = m.id ? await db.from("caja").update(o).eq("id", m.id) : await db.from("caja").insert(o);
+      r.error ? aviso(r.error.message, true) : (aviso("Movimiento guardado."), $("#formCaja").innerHTML = "", cargar());
+    };
+  }
+  $("#bBus").onclick = cargar; if (mov) $("#bNuevo").onclick = () => form(); cargar();
+}
+iniciar();
+</script>
+</body>
+</html>
