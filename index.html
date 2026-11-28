@@ -95,10 +95,11 @@ function vistaLogin() {
   <label>Email<input type="email" name="email" required autocomplete="username"></label>
   <label>Contraseña<input type="password" name="pass" required autocomplete="current-password"></label>
   <button type="submit">Ingresar</button></form>`;
+  if (SUPABASE_URL.includes("TU-PROYECTO")) aviso("Falta pegar la URL y la clave de Supabase en el archivo index.html.", true);
   $("#fLogin").onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target);
     const { data, error } = await db.auth.signInWithPassword({ email: f.get("email").trim(), password: f.get("pass") });
-    if (error) return aviso("Email o contraseña incorrectos.", true);
+    if (error) return aviso(/invalid login|credentials/i.test(error.message) ? "Email o contraseña incorrectos." : "No se pudo ingresar: " + error.message, true);
     if (!esAutorizado(data.user)) { await db.auth.signOut(); return aviso("Este email no tiene acceso al sistema.", true); }
     irMenu();
   };
