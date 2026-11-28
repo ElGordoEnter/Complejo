@@ -59,8 +59,8 @@ td.fuera{background:var(--celeste);opacity:.6}
 
 <script>
 // ====== CONFIGURACIÓN: pegá acá los datos de tu proyecto Supabase (Project Settings > API) ======
-const SUPABASE_URL = "https://oifspugqdvvjpivakilg.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_BXUe3Xk-OnhmaGpSNDbwlg_av8l6VkG";
+const SUPABASE_URL = "https://TU-PROYECTO.supabase.co";
+const SUPABASE_ANON_KEY = "TU-ANON-PUBLIC-KEY";
 // =================================================================================================
 
 const AUTORIZADOS = ["sandrigotiago@gmail.com","torosandrigo@gmail.com","geraldinasandrigo@gmail.com","pablo.senestrari@icloud.com","gaylara32@yahoo.com.ar"];
@@ -120,8 +120,11 @@ function irMenu() {
     <button onclick="vistaCaja()">Caja</button>
     <button onclick="vistaCaja(true)">Resumen caja</button></section>
   <section class="grupo"><h3>Náutica</h3>
-    <button class="pronto sec" disabled>Embarcaciones (próximamente)</button>
-    <button class="pronto sec" disabled>Abonos (próximamente)</button></section></div>`;
+    <button onclick="vistaEmbarcaciones()">Embarcaciones</button>
+    <button onclick="vistaUbicaciones(1)">Ubicaciones galpón</button>
+    <button onclick="vistaUbicaciones(2)">Ubicaciones box</button>
+    <button onclick="vistaAbonos()">Abonos</button>
+    <button onclick="vistaSeguimiento()">Seguimiento</button></section></div>`;
 }
 
 /* ---------- Clientes ---------- */
@@ -197,7 +200,7 @@ async function vistaReservas() {
     <label>Valor total estadía<input type="number" step="0.01" name="valor_total" value="${r.valor_total}"></label>
     <label>Monto reserva (seña)<input type="number" step="0.01" name="monto_reserva" value="${r.monto_reserva}"></label>
     <label>Moneda<select name="moneda">${opts(lis(["Pesos", "Dólares"]), r.moneda)}</select></label>
-    <label>Medio de pago<select name="medio_pago"><option value=""></option>${opts(lis(["Efectivo", "Transferencia", "Mercado Pago", "Tarjeta"]), r.medio_pago)}</select></label>
+    <label>Medio de pago<select name="medio_pago"><option value=""></option>${opts(lis(["Efectivo", "Transferencia", "Mercado Pago", "Tarjeta", "Cheques"]), r.medio_pago)}</select></label>
     <label>Estado de pago<select name="estado_pago">${opts(lis(["Pendiente", "Pago Parcial", "Pagado"]), r.estado_pago)}</select></label>
     <label>Saldo pendiente<input id="saldo" readonly></label>
     ${r.id ? `<div class="full barra"><button type="button" class="sec" id="bCobrar">Cobrar saldo</button><button type="button" class="sec" id="bIngreso">Registrar ingreso a caja</button></div>` : ""}
@@ -278,7 +281,7 @@ async function vistaCaja(soloResumen) {
     <label>Cliente<select name="cliente_id"><option value=""></option>${opt((cl.data || []).map(c => [c.id, c.apellido + " " + (c.nombre || "")]), m.cliente_id)}</select></label>
     <label>Importe<input type="number" step="0.01" min="0" name="importe" value="${m.importe}" required></label>
     <label>Moneda<select name="moneda">${opt([["Pesos", "Pesos"], ["Dólares", "Dólares"]], m.moneda)}</select></label>
-    <label>Medio de pago<select name="medio_pago"><option value=""></option>${opt(["Efectivo", "Transferencia", "Mercado Pago", "Tarjeta"].map(x => [x, x]), m.medio_pago)}</select></label>
+    <label>Medio de pago<select name="medio_pago"><option value=""></option>${opt(["Efectivo", "Transferencia", "Mercado Pago", "Tarjeta", "Cheques"].map(x => [x, x]), m.medio_pago)}</select></label>
     <label class="full">Observaciones<textarea name="observaciones" rows="2">${esc(m.observaciones)}</textarea></label>
     <div class="full barra"><button type="submit">Guardar</button>${m.id ? `<button type="button" class="peligro" id="bDel">Eliminar</button>` : ""}<button type="button" class="sec" id="bCan">Cancelar</button></div></form>`;
     $("#bCan").onclick = () => $("#formCaja").innerHTML = "";
@@ -291,6 +294,138 @@ async function vistaCaja(soloResumen) {
     };
   }
   $("#bBus").onclick = cargar; if (mov) $("#bNuevo").onclick = () => form(); cargar();
+}
+/* ---------- Náutica ---------- */
+const MEDIOS = ["Efectivo", "Transferencia", "Mercado Pago", "Tarjeta", "Cheques"];
+const CATS = [["16 pies", 1700], ["17/18 pies", 1900], ["19/20/21 pies", 2350], ["22/23/24/25 pies", 2950], ["26/26+", 3300], ["Moto/Jet", 1300], ["Doble", 1900], ["ATV", 1300], ["UTV", 1700], ["Storage", 1650]];
+const catTxt = c => c[0] + " = USD " + c[1];
+const O = (arr, sel) => arr.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(sel ?? "") ? "selected" : ""}>${esc(t)}</option>`).join("");
+const fch = d => d ? d.split("-").reverse().join("/") : "";
+const badge = (t, c) => `<span style="background:${c};color:#fff;padding:2px 9px;border-radius:10px;font-weight:600">${esc(t)}</span>`;
+const COL = { "DEBE": "var(--rojo)", "PENDIENTE": "#b9770e", "PAGADO": "var(--verde)", "SIN ABONO": "#6b7a89", "Libre": "var(--verde)", "Ocupada": "#b9770e" };
+function calcAbono(precio, f) {
+  const [y, m] = f.split("-").map(Number);
+  if (m === 12) return { tipo: 1, desde: `${y}-12-01`, hasta: `${y + 1}-12-01`, importe: precio };
+  return { tipo: 2, desde: `${y}-${String(m).padStart(2, "0")}-01`, hasta: `${y}-12-01`, importe: Math.round(precio / 12 * (12 - m) * 100) / 100 };
+}
+const ubTxt = (e, u) => u ? (e.tipo_guarderia_id === 1 ? "GALPÓN " : "BOX ") + u.numero : "SIN UBICAR";
+
+async function vistaEmbarcaciones() {
+  app.innerHTML = cab("Embarcaciones") + `<div class="barra"><input id="bq" placeholder="Buscar cliente o embarcación" style="max-width:320px"><button id="bNuevo">Nueva embarcación</button></div><div id="fE"></div><div class="tabla" id="lE"></div>`;
+  const [cl, te, tg] = await Promise.all([db.from("clientes").select("id,apellido,nombre").order("apellido"), db.from("tipo_embarcacion").select("*").order("id"), db.from("tipo_guarderia").select("*").order("id")]);
+  const er = [cl, te, tg].find(x => x.error); if (er) return aviso(er.error.message, true);
+  let lista = [];
+  const pintar = () => {
+    const q = $("#bq").value.toLowerCase();
+    const f = lista.filter(e => [e.nombre, e.codigo, e.matricula, e.clientes?.apellido, e.clientes?.nombre].join(" ").toLowerCase().includes(q));
+    $("#lE").innerHTML = f.length ? `<table><tr><th>Código</th><th>Nombre</th><th>Cliente</th><th>Matrícula</th><th>Ubicación</th><th>Estado</th></tr>${f.map(e => `<tr class="click" data-id="${e.id}"><td>${esc(e.codigo)}</td><td>${esc(e.nombre)}</td><td>${esc(e.clientes?.apellido)} ${esc(e.clientes?.nombre)}</td><td>${esc(e.matricula)}</td><td>${ubTxt(e, e.ubicaciones)}</td><td>${e.estado ? "Activa" : "Inactiva"}</td></tr>`).join("")}</table>` : `<div class="vacio">No hay embarcaciones cargadas.</div>`;
+    document.querySelectorAll("#lE tr.click").forEach(tr => tr.onclick = () => form(lista.find(e => e.id == tr.dataset.id)));
+  };
+  const cargar = async () => { const { data, error } = await db.from("embarcaciones").select("*, clientes(apellido,nombre), ubicaciones(numero)").order("nombre"); if (error) return aviso(error.message, true); lista = data; pintar(); };
+  async function form(e = { estado: true }) {
+    const T = (k, l, t = "text") => `<label>${l}<input name="${k}" type="${t}" value="${esc(e[k])}"></label>`;
+    $("#fE").innerHTML = `<form class="grid" id="fe">
+    <label>Cliente<select name="cliente_id" required><option value=""></option>${O(cl.data.map(c => [c.id, c.apellido + " " + (c.nombre || "")]), e.cliente_id)}</select></label>
+    ${T("codigo", "Código embarcación")}${T("nombre", "Nombre embarcación")}${T("marca", "Marca")}${T("modelo", "Modelo")}${T("anio", "Año", "number")}${T("matricula", "Matrícula")}
+    <label>Tipo de embarcación<select name="tipo_embarcacion_id"><option value=""></option>${O(te.data.map(x => [x.id, x.nombre]), e.tipo_embarcacion_id)}</select></label>
+    <label>Categoría<select name="categoria"><option value=""></option>${O(CATS.map(c => [catTxt(c), catTxt(c)]), e.categoria)}</select></label>
+    <label>Tipo de guardería<select name="tipo_guarderia_id"><option value=""></option>${O(tg.data.map(x => [x.id, x.nombre]), e.tipo_guarderia_id)}</select></label>
+    <label>N° de ubicación<select name="ubicacion_id" id="selUb"></select></label>
+    ${T("seguro_compania", "Seguro compañía")}${T("poliza_seguro", "Póliza seguro")}${T("vencimiento_seguro", "Vencimiento seguro", "date")}
+    <label>Estado<select name="estado"><option value="true" ${e.estado ? "selected" : ""}>Activa</option><option value="false" ${!e.estado ? "selected" : ""}>Inactiva</option></select></label>
+    <label class="full">Observaciones<textarea name="observaciones" rows="2">${esc(e.observaciones)}</textarea></label>
+    <div class="full barra"><button type="submit">Guardar</button>${e.id ? `<button type="button" class="sec" id="bAb">Abonos</button><button type="button" class="peligro" id="bDel">Eliminar</button>` : ""}<button type="button" class="sec" id="bCan">Cancelar</button></div></form>`;
+    const f = $("#fe");
+    const pintaUb = async () => {
+      const t = Number(f.tipo_guarderia_id.value); let l = [];
+      if (t) { const { data } = await db.from("ubicaciones").select("id,numero,estado").eq("tipo_guarderia_id", t).order("numero"); l = (data || []).filter(u => u.estado === "Libre" || u.id === e.ubicacion_id); }
+      $("#selUb").innerHTML = `<option value=""></option>` + O(l.map(u => [u.id, u.numero]), e.ubicacion_id);
+    };
+    f.tipo_guarderia_id.onchange = pintaUb; pintaUb();
+    $("#bCan").onclick = () => $("#fE").innerHTML = "";
+    if (e.id) { $("#bAb").onclick = () => vistaAbonos(e.id);
+      $("#bDel").onclick = async () => { if (!confirm("¿Eliminar esta embarcación?")) return; const { error } = await db.from("embarcaciones").delete().eq("id", e.id); error ? aviso("No se pudo eliminar: tiene abonos registrados.", true) : (aviso("Embarcación eliminada."), $("#fE").innerHTML = "", cargar()); }; }
+    f.onsubmit = async ev => {
+      ev.preventDefault(); const o = Object.fromEntries(new FormData(f));
+      for (const k in o) if (o[k] === "") o[k] = null;
+      ["cliente_id", "tipo_embarcacion_id", "tipo_guarderia_id", "ubicacion_id", "anio"].forEach(k => o[k] = o[k] ? Number(o[k]) : null);
+      o.estado = o.estado === "true";
+      const r = e.id ? await db.from("embarcaciones").update(o).eq("id", e.id) : await db.from("embarcaciones").insert(o);
+      r.error ? aviso(r.error.code === "23505" ? "Esa ubicación ya está asignada a otra embarcación." : r.error.message, true) : (aviso("Embarcación guardada."), $("#fE").innerHTML = "", cargar());
+    };
+  }
+  $("#bNuevo").onclick = () => form(); $("#bq").oninput = pintar; cargar();
+}
+
+async function vistaAbonos(embId) {
+  app.innerHTML = cab("Abonos") + `<div class="barra"><button class="sec" onclick="vistaSeguimiento()">Seguimiento</button><button id="bNuevo">Nuevo abono</button>${embId ? `<button class="sec" onclick="vistaAbonos()">Ver todos</button>` : ""}</div><div id="fA"></div><div class="tabla" id="lA"></div>`;
+  const em = await db.from("embarcaciones").select("id,nombre,cliente_id,categoria,clientes(apellido,nombre)").order("nombre");
+  if (em.error) return aviso(em.error.message, true);
+  let lista = [];
+  const cargar = async () => {
+    let q = db.from("abonos").select("*, embarcaciones(nombre), tipo_abono(nombre)").order("fecha_pago", { ascending: false }).order("id", { ascending: false });
+    if (embId) q = q.eq("embarcacion_id", embId);
+    const { data, error } = await q; if (error) return aviso(error.message, true); lista = data;
+    $("#lA").innerHTML = data.length ? `<table><tr><th>Embarcación</th><th>Fecha de pago</th><th>Tipo</th><th>Categoría</th><th>Desde</th><th>Hasta</th><th>Importe</th><th>Medio de pago</th></tr>${data.map(a => `<tr class="click" data-id="${a.id}"><td>${esc(a.embarcaciones?.nombre)}</td><td>${fch(a.fecha_pago)}</td><td>${esc(a.tipo_abono?.nombre)}</td><td>${esc(a.categoria)}</td><td>${fch(a.periodo_desde)}</td><td>${fch(a.periodo_hasta)}</td><td>USD ${Number(a.importe).toLocaleString("es-AR", { minimumFractionDigits: 2 })}</td><td>${esc(a.medio_pago)}</td></tr>`).join("")}</table>` : `<div class="vacio">No hay abonos cargados.</div>`;
+    document.querySelectorAll("#lA tr.click").forEach(tr => tr.onclick = () => form(lista.find(a => a.id == tr.dataset.id)));
+  };
+  function form(a = { fecha_pago: hoy(), embarcacion_id: embId || "", importe: 0, categoria: em.data.find(x => x.id == embId)?.categoria }) {
+    $("#fA").innerHTML = `<form class="grid" id="fa">
+    <label>Embarcación<select name="embarcacion_id" required><option value=""></option>${O(em.data.map(x => [x.id, x.nombre + " — " + (x.clientes?.apellido || "sin cliente")]), a.embarcacion_id)}</select></label>
+    <label>Categoría<select name="categoria" required><option value=""></option>${O(CATS.map(c => [catTxt(c), catTxt(c)]), a.categoria)}</select></label>
+    <label>Fecha de pago<input type="date" name="fecha_pago" value="${a.fecha_pago || hoy()}" required></label>
+    <label>Tipo de abono<input name="tipo_txt" readonly value="${a.tipo_abono_id === 1 ? "Anual" : a.tipo_abono_id === 2 ? "Proporcional" : ""}"></label>
+    <label>Período desde<input name="periodo_desde" readonly value="${a.periodo_desde || ""}"></label>
+    <label>Período hasta<input name="periodo_hasta" readonly value="${a.periodo_hasta || ""}"></label>
+    <label>Importe (USD)<input type="number" step="0.01" min="0" name="importe" value="${a.importe}" required></label>
+    <label>Medio de pago<select name="medio_pago"><option value=""></option>${O(MEDIOS.map(x => [x, x]), a.medio_pago)}</select></label>
+    <label class="full">Observaciones<textarea name="observaciones" rows="2">${esc(a.observaciones)}</textarea></label>
+    <div class="full barra"><button type="submit">Guardar</button>${a.id ? `<button type="button" class="peligro" id="bDel">Eliminar</button>` : ""}<button type="button" class="sec" id="bCan">Cancelar</button></div></form>`;
+    const f = $("#fa"); f.dataset.tipo = a.tipo_abono_id || "";
+    const re = () => { const c = CATS.find(c => catTxt(c) === f.categoria.value); if (!c || !f.fecha_pago.value) return; const r = calcAbono(c[1], f.fecha_pago.value);
+      f.tipo_txt.value = r.tipo === 1 ? "Anual" : "Proporcional"; f.periodo_desde.value = r.desde; f.periodo_hasta.value = r.hasta; f.importe.value = r.importe; f.dataset.tipo = r.tipo; };
+    f.categoria.onchange = f.fecha_pago.onchange = re;
+    f.embarcacion_id.onchange = () => { if (a.id) return; const b = em.data.find(x => x.id == f.embarcacion_id.value); if (b?.categoria) { f.categoria.value = b.categoria; re(); } };
+    if (!a.id && f.categoria.value) re();
+    $("#bCan").onclick = () => $("#fA").innerHTML = "";
+    if (a.id) $("#bDel").onclick = async () => { if (!confirm("¿Eliminar este abono? También se elimina su ingreso en Caja.")) return; const { error } = await db.from("abonos").delete().eq("id", a.id); error ? aviso(error.message, true) : (aviso("Abono eliminado."), $("#fA").innerHTML = "", cargar()); };
+    f.onsubmit = async ev => {
+      ev.preventDefault(); const o = Object.fromEntries(new FormData(f)); delete o.tipo_txt;
+      const e = em.data.find(x => x.id == o.embarcacion_id);
+      if (!e?.cliente_id) return aviso("La embarcación no tiene cliente asignado.", true);
+      o.embarcacion_id = Number(o.embarcacion_id); o.cliente_id = e.cliente_id; o.tipo_abono_id = Number(f.dataset.tipo); o.importe = Number(o.importe); o.moneda = "Dólares";
+      if (!o.medio_pago) o.medio_pago = null; if (!o.observaciones) o.observaciones = null;
+      const r = a.id ? await db.from("abonos").update(o).eq("id", a.id) : await db.from("abonos").insert(o);
+      r.error ? aviso(r.error.message, true) : (aviso("Abono guardado y registrado en Caja."), $("#fA").innerHTML = "", cargar());
+    };
+  }
+  $("#bNuevo").onclick = () => form(); cargar();
+}
+
+async function vistaSeguimiento() {
+  app.innerHTML = cab("Seguimiento de abonos") + `<div class="barra"><button class="sec" onclick="vistaAbonos()">Abonos</button><select id="fSel" style="width:auto"><option value="">Todos los estados</option><option>DEBE</option><option>PENDIENTE</option><option>PAGADO</option><option>SIN ABONO</option></select></div><div class="tabla" id="lS"></div><div id="hist" style="margin-top:16px"></div>`;
+  const { data, error } = await db.from("seguimiento_abonos").select("*").order("nombre"); if (error) return aviso(error.message, true);
+  const pintar = () => {
+    const f = data.filter(s => !$("#fSel").value || s.estado_abono === $("#fSel").value);
+    $("#lS").innerHTML = f.length ? `<table><tr><th>Código</th><th>Nombre</th><th>Matrícula</th><th>Ubicación</th><th>Último vencimiento</th><th>Estado</th></tr>${f.map(s => `<tr class="click" data-id="${s.embarcacion_id}"><td>${esc(s.codigo)}</td><td>${esc(s.nombre)}</td><td>${esc(s.matricula)}</td><td>${esc(s.ubicacion)}</td><td>${fch(s.ultimo_vencimiento)}</td><td>${badge(s.estado_abono, COL[s.estado_abono])}</td></tr>`).join("")}</table>` : `<div class="vacio">No hay embarcaciones para mostrar.</div>`;
+    document.querySelectorAll("#lS tr.click").forEach(tr => tr.onclick = async () => {
+      const { data: ab } = await db.from("abonos").select("*, tipo_abono(nombre)").eq("embarcacion_id", tr.dataset.id).order("fecha_pago", { ascending: false });
+      $("#hist").innerHTML = `<h3>Abonos de ${esc(tr.children[1].textContent)}</h3>` + (ab?.length ? `<div class="tabla"><table><tr><th>Fecha de pago</th><th>Tipo</th><th>Categoría</th><th>Desde</th><th>Hasta</th><th>Importe</th></tr>${ab.map(a => `<tr><td>${fch(a.fecha_pago)}</td><td>${esc(a.tipo_abono?.nombre)}</td><td>${esc(a.categoria)}</td><td>${fch(a.periodo_desde)}</td><td>${fch(a.periodo_hasta)}</td><td>USD ${Number(a.importe).toLocaleString("es-AR", { minimumFractionDigits: 2 })}</td></tr>`).join("")}</table></div>` : `<div class="vacio">Sin abonos.</div>`);
+    });
+  };
+  $("#fSel").onchange = pintar; pintar();
+}
+
+async function vistaUbicaciones(tipo) {
+  app.innerHTML = cab("Consulta de ubicaciones " + (tipo === 1 ? "galpón" : "box")) + `<div class="barra"><select id="fDis" style="width:auto"><option value="">Todas</option><option>Libre</option><option>Ocupada</option></select></div><div class="tabla" id="lU"></div>`;
+  const [u, e, s] = await Promise.all([db.from("ubicaciones").select("*").eq("tipo_guarderia_id", tipo).order("numero"), db.from("embarcaciones").select("id,nombre,ubicacion_id").not("ubicacion_id", "is", null), db.from("seguimiento_abonos").select("embarcacion_id,ultimo_vencimiento,estado_abono")]);
+  const er = [u, e, s].find(x => x.error); if (er) return aviso(er.error.message, true);
+  const pintar = () => {
+    const f = u.data.filter(x => !$("#fDis").value || x.estado === $("#fDis").value);
+    $("#lU").innerHTML = `<table><tr><th>N° ubicación</th><th>Disponibilidad</th><th>Nombre embarcación</th><th>Último vencimiento</th><th>Estado abono</th></tr>${f.map(x => { const b = e.data.find(y => y.ubicacion_id === x.id), ab = b && s.data.find(y => y.embarcacion_id === b.id);
+      return `<tr><td>${x.numero}</td><td>${badge(x.estado, COL[x.estado])}</td><td>${esc(b?.nombre)}</td><td>${fch(ab?.ultimo_vencimiento)}</td><td>${ab ? badge(ab.estado_abono, COL[ab.estado_abono]) : "SIN ASIGNAR"}</td></tr>`; }).join("")}</table>`;
+  };
+  $("#fDis").onchange = pintar; pintar();
 }
 iniciar();
 </script>
